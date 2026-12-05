@@ -1,4 +1,4 @@
-// V1.9.0：客户端静态契约检查。不做浏览器渲染，只保证关键结构与回归点没被改坏。
+﻿// V1.9.0：客户端静态契约检查。不做浏览器渲染，只保证关键结构与回归点没被改坏。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,6 +14,9 @@ c.check('调用 status', source.includes("call('status'"), true)
 c.check('调用 setMode', source.includes("call('setMode'"), true)
 c.check('调用 setPolicy', source.includes("call('setPolicy'"), true)
 c.check('调用 setThresholds', source.includes("call('setThresholds'"), true)
+c.check('调用 exportPolicy', source.includes("call('exportPolicy'"), true)
+c.check('调用 importPolicy', source.includes("call('importPolicy'"), true)
+c.check('有配置搬运入口', source.includes('导出配置') && source.includes('导入配置'), true)
 
 // 回归：面板曾用 fixed 定位被容器裁掉
 c.check('面板不用 fixed 定位', source.includes('position:fixed'), false)
@@ -27,3 +30,4 @@ c.check('三档策略文案', source.includes('经济') && source.includes('均�
 c.check('作用域文案', source.includes('全局') && source.includes('工作区') && source.includes('对话'), true)
 
 process.exit(c.done() ? 0 : 1)
+

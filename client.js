@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 客户端半边：输入框右侧的小控件。
  *
  *   当前 ● 自动 高   —— 宿主此刻的真实生效状态，点一下切自动/手动
@@ -146,6 +146,50 @@ window.__ModuleLoader__.load({
         ])
       }
 
+      const [importText, setImportText] = React.useState('')
+      const [importOpen, setImportOpen] = React.useState(false)
+      const [notice, setNotice] = React.useState('')
+
+      const doExport = function () {
+        call('exportPolicy').then(function (value) {
+          if (!value || !value.data) return
+          const json = JSON.stringify(value.data, null, 2)
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(json).then(function () {
+              setNotice('已复制到剪贴板')
+            }).catch(function () {
+              setNotice('复制失败，可在控制台查看')
+              console.log(json)
+            })
+          } else {
+            console.log(json)
+            setNotice('已输出到控制台')
+          }
+        }).catch(function () { setNotice('导出失败') })
+      }
+
+      const doImport = function () {
+        let data
+        try {
+          data = JSON.parse(importText)
+        } catch (error) {
+          setNotice('JSON 解析失败')
+          return
+        }
+        const payload = { data, mode: 'merge' }
+        if (sessionId !== undefined) payload.sessionId = sessionId
+        call('importPolicy', payload).then(function (value) {
+          if (value && value.imported) {
+            setNotice('已导入')
+            setImportOpen(false)
+            setImportText('')
+            if (value.ok !== false) onApplied(value)
+          } else {
+            setNotice('导入被拒绝：' + (value && value.error ? value.error : '未知错误'))
+          }
+        }).catch(function () { setNotice('导入失败') })
+      }
+
       const apply = function (next) {
         const payload = { ...next, scope: scope || 'global' }
         if (sessionId !== undefined) payload.sessionId = sessionId
@@ -153,6 +197,44 @@ window.__ModuleLoader__.load({
           if (value && value.ok !== false) onApplied(value)
         }).catch(function () { /* ignore */ })
       }
+
+      const ioSection = h('div', { className: 'dsh-ae-custom', key: 'io' }, [
+        h('h4', { key: 't' }, '配置搬运'),
+        h('p', { className: 'dsh-ae-hint', key: 'h' }, '导出会复制当前模式、策略与阈值；导入合并到本地配置。'),
+        h('button', {
+          key: 'export',
+          type: 'button',
+          className: 'dsh-ae-use',
+          style: { marginBottom: '6px' },
+          onClick: doExport,
+        }, '导出配置'),
+        h('button', {
+          key: 'import-toggle',
+          type: 'button',
+          className: 'dsh-ae-use',
+          onClick: function () { setImportOpen(!importOpen) },
+        }, importOpen ? '收起导入' : '导入配置'),
+        importOpen ? h('textarea', {
+          key: 'ta',
+          value: importText,
+          placeholder: '粘贴导出的 JSON',
+          onChange: function (event) { setImportText(event.target.value) },
+          style: {
+            width: '100%', height: '64px', marginTop: '6px', fontFamily: 'monospace',
+            fontSize: '10px', background: '#101114', color: '#e6e8ea',
+            border: '1px solid rgba(255,255,255,.16)', borderRadius: '6px',
+          },
+        }) : null,
+        importOpen ? h('button', {
+          key: 'import-go',
+          type: 'button',
+          className: 'dsh-ae-use',
+          'data-primary': '1',
+          style: { marginTop: '6px' },
+          onClick: doImport,
+        }, '确认导入') : null,
+        notice ? h('p', { key: 'n', className: 'dsh-ae-hint' }, notice) : null,
+      ])
 
       return h('div', { className: 'dsh-ae-panel', role: 'dialog', 'aria-label': '推理强度阈值方案' }, [
         h('h4', { key: 't' }, '阈值方案'),
@@ -225,6 +307,7 @@ window.__ModuleLoader__.load({
             },
           }, '保存自定义'),
         ]),
+        ioSection,
       ])
     }
 
