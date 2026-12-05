@@ -14,6 +14,9 @@
 
 ## V2.0.1 — 重启后暴露的两个真实缺陷
 
+- 新增 scripts/acceptance.mjs / 
+pm run accept：一条命令给出 13 项真机验收结论（启动版本、接口、状态、调度、报错），只读不改状态。
+
 - **boot 版本读成 unknown**：`path.dirname(new URL(...).pathname)` 在含空格的目录里会拿到 `%20`，改用 `fileURLToPath`。
 - **恢复的会话无法下发档位**：启动后恢复的会话不一定补发 `agent/created`，导致 `applyEffort` 误判为「已销毁」而放弃。现在在 `inbox` 插入时补登记。
 
@@ -224,6 +227,7 @@
 
 ## V1.1.0
 - 四档阶梯、三档预设、自动/手动、三级模式、Typert Remote、诊断日志。
+
 
 
 

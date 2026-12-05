@@ -27,7 +27,8 @@
     "bench": "node scripts/bench.mjs",
     "bundle": "node scripts/bundle-doc.mjs",
     "package": "node scripts/package.mjs",
-    "verify": "node scripts/verify-install.mjs && node scripts/verify-real-state.mjs"
+    "verify": "node scripts/verify-install.mjs && node scripts/verify-real-state.mjs",
+    "accept": "node scripts/acceptance.mjs"
   },
   "dsh": {
     "bundle": {
