@@ -334,6 +334,88 @@ export function apply(ctx, config) {
       note(`setThresholds scope=${scope} ${next.offTo}/${next.lowTo}/${next.highTo}`)
       return snapshot(input)
     },
+    /** 导出可携带的配置快照（不含运行时指标与任务上下文）。 */
+    async exportPolicy() {
+      return {
+        ok: true,
+        data: {
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          global: state.global,
+          workspaces: state.workspaces,
+          sessions: state.sessions,
+          thresholds: state.thresholds,
+        },
+      }
+    },
+    /** 导入配置。mode=merge 合并到现有配置，replace 全量替换。 */
+    async importPolicy(options) {
+      const input = options || {}
+      const data = input.data
+      if (!data || typeof data !== 'object') return fail('INVALID_SETTINGS', 'data 必须是对象')
+      const mode = input.mode === 'replace' ? 'replace' : 'merge'
+      const next = { global: { ...state.global }, workspaces: { ...state.workspaces }, sessions: { ...state.sessions }, thresholds: { ...state.thresholds } }
+      if (mode === 'replace') {
+        next.workspaces = {}
+        next.sessions = {}
+      }
+      const readMode = (value) => (value === 'auto' || value === 'manual' ? value : null)
+      const readPolicy = (value) => (['economy', 'balanced', 'quality', 'manual'].includes(value) ? value : null)
+      const obj = (value) => (value && typeof value === 'object' ? value : null)
+
+      const g = obj(data.global)
+      if (g) {
+        const m = readMode(g.mode)
+        if (m) next.global.mode = m
+        const p = readPolicy(g.policy)
+        if (p) next.global.policy = p
+      }
+      for (const [key, value] of Object.entries(obj(data.workspaces) || {})) {
+        const layer = {}
+        const m = readMode(value && value.mode)
+        if (m) layer.mode = m
+        const p = readPolicy(value && value.policy)
+        if (p) layer.policy = p
+        if (Object.keys(layer).length > 0) next.workspaces[key] = { ...(mode === 'merge' ? next.workspaces[key] || {} : {}), ...layer }
+      }
+      for (const [key, value] of Object.entries(obj(data.sessions) || {})) {
+        const layer = {}
+        const m = readMode(value && value.mode)
+        if (m) layer.mode = m
+        const p = readPolicy(value && value.policy)
+        if (p) layer.policy = p
+        if (Object.keys(layer).length > 0) next.sessions[key] = { ...(mode === 'merge' ? next.sessions[key] || {} : {}), ...layer }
+      }
+      const t = obj(data.thresholds)
+      if (t) {
+        if (t.global) next.thresholds.global = normThresholds(t.global, state.thresholds.global)
+        for (const [key, value] of Object.entries(obj(t.workspaces) || {})) next.thresholds.workspaces[key] = normThresholds(value, state.thresholds.global)
+        for (const [key, value] of Object.entries(obj(t.sessions) || {})) next.thresholds.sessions[key] = normThresholds(value, state.thresholds.global)
+      }
+
+      state.global = next.global
+      state.workspaces = next.workspaces
+      state.sessions = next.sessions
+      state.thresholds = next.thresholds
+      persist()
+      note('importPolicy mode=' + mode + ' sessions=' + Object.keys(next.sessions).length)
+      return { ...snapshot(input), imported: true, mode }
+    },
+    /** 一次决策的可解释快照。 */
+    async explainDecision(options) {
+      const snap = snapshot(options)
+      return {
+        ok: snap.ok,
+        error: snap.error,
+        mode: snap.mode,
+        policy: snap.policy,
+        thresholds: snap.thresholds,
+        decision: snap.decision,
+        task: snap.task,
+        recommended: snap.recommended,
+        applied: snap.applied,
+      }
+    },
     /** 外部模块（如 DSH-WC）回传任务结果，用于升/降档反馈。 */
     async recordOutcome(options) {
       const input = options || {}
@@ -373,7 +455,7 @@ export function apply(ctx, config) {
     face: 'host',
     schemas: [],
     model: { services: [], events: [], objects: [] },
-    invocations: ['getMode', 'status', 'metrics', 'evaluate', 'setMode', 'setPolicy', 'setThresholds', 'recordOutcome'].map((method) =>
+    invocations: ['getMode', 'status', 'metrics', 'evaluate', 'explainDecision', 'exportPolicy', 'importPolicy', 'setMode', 'setPolicy', 'setThresholds', 'recordOutcome'].map((method) =>
       remoteInvocation(method, ['options'])),
   }
   try {

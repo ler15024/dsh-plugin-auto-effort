@@ -12,6 +12,17 @@
 - 新增 `test/lifecycle.test.mjs`：销毁时丢弃异步结果、快速两条消息以最后一条为准、相同决策不重复下发。
 - 全部 16 个测试文件通过。
 
+## V2.0.0-rc.2 — 配置搬运与决策查询
+
+- 新增 `autoEffort/exportPolicy`：导出模式/策略/阈值三层配置（不含指标与任务上下文）。
+- 新增 `autoEffort/importPolicy`：校验后导入，`merge` 保留本地、`replace` 全量替换；非法数据返回 `INVALID_SETTINGS`。
+- 新增 `autoEffort/explainDecision`：一次决策的只读快照（模式、策略、阈值、推荐、实际、任务）。
+- 补齐 `docs/COMPATIBILITY.md`、`docs/POLICY.md`、`docs/TROUBLESHOOTING.md`。
+- 交付物脚本：`scripts/package.mjs`（ZIP）、`scripts/bundle-doc.mjs`（单文件 bundle）。
+
+### 测试
+- 新增 `test/transfer.test.mjs`（14 项）：导出导入往返、merge/replace 语义、非法数据、explainDecision。
+- 十九组测试全部通过。
 ## V2.0.0-rc.1 — 联动与验收
 
 - 新增 `docs/INTEGRATION.md`：与 DSH-WC 等外部模块的可选联动契约与安全边界。
@@ -173,6 +184,7 @@
 
 ## V1.1.0
 - 四档阶梯、三档预设、自动/手动、三级模式、Typert Remote、诊断日志。
+
 
 
 
