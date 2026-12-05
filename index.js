@@ -1,0 +1,446 @@
+/**
+ * 自动推理强度调度器（宿主半边）。
+ *
+ * 调度点仍是 agent/inbox/inserted：turn/start 期间追加 session 会撞上重入检查，
+ * pre-step 又已经晚于强度捕获。收件箱插入时还没有任何 append 在发布，是唯一安全且够早的时机。
+ *
+ * V1.1.1：会话隔离、待处理聚合、降级不破下限、原子状态、三级阈值、禁用态可读。
+ */
+
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+import {
+  DEFAULT_THRESHOLDS,
+  EFFORTS,
+  asMode,
+  loadState,
+  normThresholds,
+  resolveMode,
+  resolveThresholds,
+  saveState,
+  taskOf,
+  updateTask,
+  writeField,
+} from './lib/store.js'
+import { analyze } from './lib/features.js'
+import { clampEffort, decide } from './lib/scheduler.js'
+
+export const name = 'auto-effort'
+
+/** 只等可选的 typert 注入。 */
+export const inject = []
+
+/** 插件本地状态目录（日志与状态都在这里）。 */
+function stateDir() {
+  const override = process.env.DSH_AUTO_EFFORT_LOG
+  return override ? path.dirname(override) : path.join(os.homedir(), 'AppData', 'Local', 'dsh-auto-effort')
+}
+
+/** 追加一行 JSONL 诊断日志；写失败不影响主流程。 */
+function note(line) {
+  try {
+    const dir = stateDir()
+    try {
+      fs.mkdirSync(dir, { recursive: true })
+    } catch (error) {
+      /* ignore */
+    }
+    const file = process.env.DSH_AUTO_EFFORT_LOG || path.join(dir, 'activity.log')
+    fs.appendFileSync(file, `${new Date().toISOString()} ${line}\n`)
+  } catch (error) {
+    /* ignore */
+  }
+}
+
+/** 配置默认值。 */
+function settingsOf(config) {
+  const raw = config ?? {}
+  const effort = (value, fallback) => (EFFORTS.includes(value) ? value : fallback)
+  const policy = ['economy', 'balanced', 'quality', 'manual'].includes(raw.policy) ? raw.policy : 'balanced'
+  return {
+    enabled: raw.enabled === undefined ? true : raw.enabled !== false,
+    min: effort(raw.min, 'off'),
+    max: effort(raw.max, 'max'),
+    policy,
+    thresholds: normThresholds({ offTo: raw.offTo, lowTo: raw.lowTo, highTo: raw.highTo }, DEFAULT_THRESHOLDS),
+  }
+}
+
+/** 结构化错误。 */
+function fail(code, detail) {
+  return { ok: false, error: code, detail: detail || null }
+}
+
+export function apply(ctx, config) {
+  const settings = settingsOf(config)
+  const agents = new Map() // sessionId -> agent
+  const decisions = new Map() // sessionId -> 最近一次决策
+  let opSeq = 0 // 决策版本号，防止旧异步结果覆盖新状态
+
+  const loaded = loadState(stateDir())
+  const state = loaded.state
+  if (loaded.warning) note(`state: ${loaded.warning}`)
+
+  function persist() {
+    try {
+      saveState(stateDir(), state)
+      return null
+    } catch (error) {
+      note(`persist failed: ${String(error)}`)
+      return String(error)
+    }
+  }
+
+  // 迁移后立刻落盘，避免每次启动都走一遍迁移。
+  if (loaded.warning && loaded.warning.startsWith('migrated')) {
+    const failure = persist()
+    note(failure ? `migration save failed: ${failure}` : 'state migrated and saved')
+  }
+
+  /**
+   * 会话上下文。明确给了 sessionId 就只认那个会话，绝不用 lastAgent 顶替（AE-002）。
+   */
+  function contextOf(options) {
+    const wanted = options && options.sessionId ? String(options.sessionId) : ''
+    if (wanted === '') {
+      const explicitWorkspace = options && options.workspaceKey ? String(options.workspaceKey) : ''
+      return { agent: null, sessionId: null, workspaceKey: explicitWorkspace, error: null }
+    }
+    const agent = agents.get(wanted) || null
+    if (agent === null) return { agent: null, sessionId: wanted, workspaceKey: '', error: 'SESSION_NOT_FOUND' }
+    const session = agent.session || null
+    const cwd = session && session.header && typeof session.header.cwd === 'string' ? session.header.cwd : ''
+    return { agent, sessionId: wanted, workspaceKey: cwd, error: null }
+  }
+
+  /** 一次状态快照。 */
+  function snapshot(options) {
+    const ctxInfo = contextOf(options)
+    const mode = resolveMode(state, ctxInfo.sessionId, ctxInfo.workspaceKey)
+    const tier = resolveThresholds(state, ctxInfo.sessionId, ctxInfo.workspaceKey)
+    let effort = null
+    let model = null
+    let provider = null
+    try {
+      const current = ctxInfo.agent && ctxInfo.agent.model ? ctxInfo.agent.model.current() : null
+      if (current) {
+        effort = current.reasoningEffort ?? null
+        model = current.model ?? null
+        provider = current.provider ?? null
+      }
+    } catch (error) {
+      /* ignore */
+    }
+    const decision = ctxInfo.sessionId ? decisions.get(ctxInfo.sessionId) || null : null
+    const tierValues = {
+      global: state.thresholds.global,
+      workspace: ctxInfo.workspaceKey ? state.thresholds.workspaces[ctxInfo.workspaceKey] || null : null,
+      session: ctxInfo.sessionId ? state.thresholds.sessions[ctxInfo.sessionId] || null : null,
+    }
+    return {
+      ok: ctxInfo.error === null,
+      error: ctxInfo.error,
+      enabled: settings.enabled,
+      mode: mode.mode,
+      source: mode.source,
+      values: {
+        global: state.global.mode || 'auto',
+        workspace: ctxInfo.workspaceKey && state.workspaces[ctxInfo.workspaceKey] ? state.workspaces[ctxInfo.workspaceKey].mode || null : null,
+        session: ctxInfo.sessionId && state.sessions[ctxInfo.sessionId] ? state.sessions[ctxInfo.sessionId].mode || null : null,
+      },
+      thresholds: tier.thresholds,
+      thresholdsSource: tier.source,
+      thresholdValues: tierValues,
+      preset: presetOf(tier.thresholds),
+      limits: { min: settings.min, max: settings.max, policy: settings.policy },
+      sessionId: ctxInfo.sessionId,
+      workspaceKey: ctxInfo.workspaceKey || null,
+      effort,
+      provider,
+      model,
+      levels: EFFORTS,
+      decision,
+      boot: { migrated: loaded.warning || null },
+    }
+  }
+
+  /** 三个切点匹配预设。 */
+  function presetOf(t) {
+    const presets = {
+      conservative: { offTo: 20, lowTo: 400, highTo: 1500 },
+      active: { offTo: 5, lowTo: 80, highTo: 400 },
+      aggressive: { offTo: 2, lowTo: 30, highTo: 120 },
+    }
+    for (const [key, value] of Object.entries(presets)) {
+      if (value.offTo === t.offTo && value.lowTo === t.lowTo && value.highTo === t.highTo) return key
+    }
+    return 'custom'
+  }
+
+  // ------------------------------------------------------------ 远程接口
+  const remote = {
+    async getMode() {
+      return { mode: state.global.mode || 'auto' }
+    },
+    async status(options) {
+      return snapshot(options)
+    },
+    /** 纯评估：不写状态、不改档位，供面板与外部模块试算。 */
+    async evaluate(options) {
+      const input = options || {}
+      const features = analyze([{ content: [{ type: 'text', text: String(input.text || '') }] }])
+      const tier = resolveThresholds(state, input.sessionId || null, input.workspaceKey || null)
+      const task = taskOf(state, input.sessionId || null)
+      const result = decide({
+        features,
+        task,
+        thresholds: tier.thresholds,
+        min: settings.min,
+        max: settings.max,
+        policy: input.policy || settings.policy,
+      })
+      return { ok: true, features, ...result, thresholds: tier.thresholds, thresholdsSource: tier.source }
+    },
+    async setMode(options) {
+      const input = options || {}
+      const scope = input.scope ? String(input.scope) : 'global'
+      const mode = asMode(input.mode, null)
+      if (mode === null) return fail('INVALID_MODE')
+      if (scope !== 'session' && scope !== 'workspace' && scope !== 'global') return fail('INVALID_SCOPE')
+      const info = contextOf(input)
+      if (scope === 'session' && !info.sessionId) return fail('SESSION_NOT_FOUND')
+      if (scope === 'session' && info.error) return fail('SESSION_NOT_FOUND')
+      if (scope === 'workspace' && !info.workspaceKey) return fail('WORKSPACE_NOT_FOUND')
+      const key = scope === 'session' ? info.sessionId : scope === 'workspace' ? info.workspaceKey : null
+      if (!writeField(state, scope, key, 'mode', mode)) return fail('INVALID_SCOPE')
+      // 手动→自动：保留当前实际档位作为下一轮起点，不重置。
+      if (mode === 'auto' && info.agent) {
+        try {
+          const current = info.agent.model.current()
+          if (current && current.reasoningEffort) {
+            updateTask(state, info.sessionId, { lastEffort: current.reasoningEffort, manualEffort: current.reasoningEffort })
+          }
+        } catch (error) {
+          /* ignore */
+        }
+      }
+      persist()
+      note(`setMode scope=${scope} mode=${mode} session=${info.sessionId || '-'} workspace=${info.workspaceKey || '-'}`)
+      return snapshot(input)
+    },
+    async setThresholds(options) {
+      const input = options || {}
+      const scope = input.scope ? String(input.scope) : 'global'
+      if (scope !== 'session' && scope !== 'workspace' && scope !== 'global') return fail('INVALID_SCOPE')
+      const info = contextOf(input)
+      if (scope === 'session' && (!info.sessionId || info.error)) return fail('SESSION_NOT_FOUND')
+      if (scope === 'workspace' && !info.workspaceKey) return fail('WORKSPACE_NOT_FOUND')
+      const next = normThresholds(input, DEFAULT_THRESHOLDS)
+      if (scope === 'session') state.thresholds.sessions[info.sessionId] = next
+      else if (scope === 'workspace') state.thresholds.workspaces[info.workspaceKey] = next
+      else state.thresholds.global = next
+      persist()
+      note(`setThresholds scope=${scope} ${next.offTo}/${next.lowTo}/${next.highTo}`)
+      return snapshot(input)
+    },
+    /** 外部模块（如 DSH-WC）回传任务结果，用于升/降档反馈。 */
+    async recordOutcome(options) {
+      const input = options || {}
+      const info = contextOf(input)
+      if (!info.sessionId) return fail('SESSION_NOT_FOUND')
+      if (info.error) return fail(info.error)
+      const task = taskOf(state, info.sessionId) || { active: true, failureStreak: 0, successStreak: 0 }
+      const ok = input.ok === true
+      updateTask(state, info.sessionId, {
+        active: input.finished === true ? false : task.active !== false,
+        phase: typeof input.phase === 'string' ? input.phase : task.phase || 'implementation',
+        failureStreak: ok ? 0 : (task.failureStreak || 0) + 1,
+        successStreak: ok ? (task.successStreak || 0) + 1 : 0,
+        lastOutcome: ok ? 'pass' : 'fail',
+        lastOutcomeReason: typeof input.reason === 'string' ? input.reason.slice(0, 200) : null,
+      })
+      persist()
+      note(`outcome session=${info.sessionId} ok=${ok} failureStreak=${ok ? 0 : (task.failureStreak || 0) + 1}`)
+      return snapshot(input)
+    },
+  }
+  Object.defineProperty(remote, 'typertRemote', {
+    value: Object.freeze({ service: remote, serviceKey: 'autoEffort', namespace: 'autoEffort' }),
+  })
+  const remoteParam = (parameter) => ({ name: parameter, wire: parameter, source: 'json', codec: { mode: 'src-json' } })
+  const remoteInvocation = (method, parameters) => ({
+    id: name + '#autoEffort/' + method,
+    service: 'autoEffort',
+    namespace: 'autoEffort',
+    method,
+    invocation: { kind: 'direct' },
+    parameters: parameters.map(remoteParam),
+    result: { mode: 'src-json' },
+  })
+  const contribution = {
+    package: name,
+    face: 'host',
+    schemas: [],
+    model: { services: [], events: [], objects: [] },
+    invocations: ['getMode', 'status', 'evaluate', 'setMode', 'setThresholds', 'recordOutcome'].map((method) =>
+      remoteInvocation(method, ['options'])),
+  }
+  try {
+    if (typeof ctx.provide === 'function') ctx.provide('autoEffort', remote)
+  } catch (error) {
+    note(`provide skipped: ${String(error)}`)
+  }
+  try {
+    const register = (typert) => {
+      try {
+        typert.typert.register(contribution)
+        note('remote registered: autoEffort/{getMode,status,evaluate,setMode,setThresholds,recordOutcome}')
+      } catch (error) {
+        note(`remote register failed: ${String(error)}`)
+      }
+    }
+    if (typeof ctx.inject === 'function') ctx.inject(['typert'], register)
+    else {
+      const typert = typeof ctx.get === 'function' ? ctx.get('typert') : undefined
+      if (typert) register(typert)
+    }
+  } catch (error) {
+    note(`inject failed: ${String(error)}`)
+  }
+
+  // ------------------------------------------------------------ 事件
+  ctx.on('agent/created', ({ agent }) => {
+    if (agent && agent.session) agents.set(agent.session.id, agent)
+  })
+
+  ctx.on('agent/disposed', ({ agent }) => {
+    if (!agent || !agent.session) return
+    agents.delete(agent.session.id)
+    decisions.delete(agent.session.id)
+    opSeq += 1 // 旧异步结果全部作废
+  })
+
+  /** 一轮待处理消息：真实 nextTurn + 当前消息，按 id 去重。 */
+  function pendingOf(agent, message) {
+    const pending = Array.isArray(agent.inbox && agent.inbox.nextTurn) ? agent.inbox.nextTurn.slice() : []
+    if (message && !pending.some((item) => item && item.id !== undefined && item.id === message.id)) pending.push(message)
+    const seen = new Set()
+    return pending.filter((item) => {
+      if (!item) return false
+      if (item.id === undefined) return true
+      if (seen.has(item.id)) return false
+      seen.add(item.id)
+      return true
+    })
+  }
+
+  /** 只试用户允许区间内的档位，绝不突破 min（AE-004）。 */
+  function candidatesFor(wanted, min, max) {
+    const target = clampEffort(wanted, min, max)
+    const list = [target]
+    for (let i = EFFORTS.indexOf(target) - 1; i >= 0; i -= 1) {
+      const level = EFFORTS[i]
+      if (EFFORTS.indexOf(level) < EFFORTS.indexOf(min)) break
+      list.push(level)
+    }
+    return list
+  }
+
+  function applyEffort(agent, wanted, min, max, label) {
+    const version = ++opSeq
+    const sessionId = agent.session ? agent.session.id : null
+    const candidates = candidatesFor(wanted, min, max)
+    const attempt = (index, retried) => {
+      if (version !== opSeq) return note(`${label} stale decision dropped`)
+      if (!agents.has(sessionId)) return note(`${label} agent disposed, skip`)
+      if (index >= candidates.length) {
+        note(`${label} give up: no supported level in [${min},${max}]`)
+        return
+      }
+      const effort = candidates[index]
+      try {
+        const current = agent.model.current()
+        if (current && current.reasoningEffort === effort) {
+          note(`${label} keep ${effort}`)
+          return
+        }
+        const result = agent.model.select({ provider: current.provider, model: current.model, reasoningEffort: effort })
+        const settle = () => {
+          if (version !== opSeq) return
+          note(`${label} accepted ${effort}`)
+          updateTask(state, sessionId, { lastEffort: effort, active: true })
+          persist()
+        }
+        if (result && typeof result.then === 'function') {
+          result.then(settle).catch((error) => onError(error, index, retried))
+          return
+        }
+        settle()
+      } catch (error) {
+        onError(error, index, retried)
+      }
+      function onError(error, currentIndex, alreadyRetried) {
+        const reason = String(error && error.message ? error.message : error).slice(0, 160)
+        if (!alreadyRetried && /reenter/i.test(reason)) {
+          setTimeout(() => attempt(currentIndex, true), 0)
+          return
+        }
+        note(`${label} rejected ${candidates[currentIndex]}: ${reason}`)
+        attempt(currentIndex + 1, false)
+      }
+    }
+    attempt(0, false)
+  }
+
+  ctx.on('agent/inbox/inserted', ({ agent, message }) => {
+    if (!settings.enabled) return
+    if (!agent || !agent.inbox) return
+    const sessionId = agent.session ? agent.session.id : null
+    const mode = resolveMode(state, sessionId, agent.session && agent.session.header ? agent.session.header.cwd : '')
+    if (mode.mode === 'manual') {
+      note(`manual (${sessionId || '-'}): skip ${String(message && message.id)}`)
+      decisions.set(sessionId, { effort: null, reason: 'manual', at: Date.now() })
+      return
+    }
+
+    const pending = pendingOf(agent, message)
+    const features = analyze(pending)
+    const tier = resolveThresholds(state, sessionId, agent.session && agent.session.header ? agent.session.header.cwd : '')
+    const task = taskOf(state, sessionId)
+    const decision = decide({ features, task, thresholds: tier.thresholds, min: settings.min, max: settings.max, policy: settings.policy })
+
+    const previous = decisions.get(sessionId)
+    decisions.set(sessionId, {
+      effort: decision.effort,
+      reason: decision.reason,
+      evidence: decision.evidence,
+      chars: features.chars,
+      messages: features.count,
+      at: Date.now(),
+    })
+    if (previous && previous.effort === decision.effort && previous.reason === decision.reason) {
+      note(`inbox:${String(message && message.id)} keep ${decision.effort} (${decision.reason})`)
+      return
+    }
+    note(`inbox:${String(message && message.id)} ${decision.effort} (${decision.reason}) chars=${features.chars} msgs=${features.count}`)
+    applyEffort(agent, decision.effort, settings.min, settings.max, `inbox:${String(message && message.id)}`)
+  })
+
+  // 观测：回合真正开始时记录实际档位，作为"确实生效"的证据。
+  ctx.on('session/event', (session, event) => {
+    if (!event || event.type !== 'turn/start') return
+    const agent = agents.get(session.id)
+    if (!agent) return
+    const turn = event.data && event.data.turn !== undefined ? event.data.turn : event.turn
+    try {
+      const current = agent.model.current()
+      note(`turn ${String(turn)} effective ${current && current.reasoningEffort ? current.reasoningEffort : 'adapter default'}`)
+    } catch (error) {
+      note(`turn ${String(turn)} read failed: ${String(error)}`)
+    }
+  })
+
+  note(`boot v1.1.1 settings=${JSON.stringify(settings)} state=${JSON.stringify({ global: state.global, sessions: Object.keys(state.sessions).length })}`)
+}

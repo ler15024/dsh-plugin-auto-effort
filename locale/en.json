@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Auto reasoning effort",
+    "description": "Picks the reasoning effort for each turn from the size of that turn's input; the floor, ceiling, and both thresholds are configurable."
+  }
+}

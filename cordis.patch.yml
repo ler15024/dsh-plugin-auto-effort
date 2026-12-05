@@ -1,0 +1,10 @@
+﻿- insert:
+    - id: auto-effort
+      name: '@local/dsh-auto-effort'
+      config:
+        enabled: true
+        min: off
+        max: max
+        offTo: 20
+        lowTo: 400
+        highTo: 1500
