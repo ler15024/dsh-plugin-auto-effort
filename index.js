@@ -678,8 +678,17 @@ export function apply(ctx, config) {
     }
   })
 
-  note(`boot v1.1.1 settings=${JSON.stringify(settings)} state=${JSON.stringify({ global: state.global, sessions: Object.keys(state.sessions).length })}`)
+  // 版本号从 package.json 同目录读取，避免日志里的自称和实际版本对不上。
+  let bootVersion = 'unknown'
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), 'package.json'), 'utf8').replace(/^\uFEFF/, ''))
+    bootVersion = pkg.version || 'unknown'
+  } catch (error) {
+    bootVersion = 'unknown'
+  }
+  note(`boot v${bootVersion} settings=${JSON.stringify(settings)} state=${JSON.stringify({ global: state.global, sessions: Object.keys(state.sessions).length })}`)
 }
+
 
 
 
