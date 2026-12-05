@@ -1,4 +1,4 @@
-// V1.3.1 回归：调度只发生在 inbox 插入；turn/start 只观测，不得触发 select。
+﻿// V1.3.1 回归：调度只发生在 inbox 插入；turn/start 只观测，不得触发 select。
 import { sandbox, newHost, makeAgent, createChecker } from './helpers.mjs'
 
 const box = sandbox()
@@ -23,5 +23,11 @@ c.check('日志里出现 effective 观测行', /turn 1 effective/.test(log), tru
 host.handlers['session/event']({ id: 's1' }, { type: 'message/assistant' })
 c.check('未知事件不触发选择', a.calls.length, callsAfterInbox)
 
+
+// 4. 未登记会话的 turn/start 只记诊断，不崩、不写状态
+host.handlers['session/event']({ id: 'ghost' }, { type: 'turn/start', data: { turn: 9 } })
+const log2 = await import('node:fs').then((fs) => fs.readFileSync(process.env.DSH_AUTO_EFFORT_LOG, 'utf8'))
+c.check('未登记会话记录诊断', /observer skipped: session ghost/.test(log2), true)
 box.cleanup()
 process.exit(c.done() ? 0 : 1)
+

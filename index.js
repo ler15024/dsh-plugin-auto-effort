@@ -681,8 +681,12 @@ export function apply(ctx, config) {
   ctx.on('session/event', (session, event) => {
     if (!event || event.type !== 'turn/start') return
     const agent = agents.get(session.id)
-    if (!agent) return
     const turn = event.data && event.data.turn !== undefined ? event.data.turn : event.turn
+    if (!agent) {
+      // 说明这个会话没有登记过：只记一行诊断，避免每回合静默失明。
+      note(`turn ${String(turn)} observer skipped: session ${session.id} not registered`)
+      return
+    }
     try {
       const current = agent.model.current()
       note(`turn ${String(turn)} effective ${current && current.reasoningEffort ? current.reasoningEffort : 'adapter default'}`)
