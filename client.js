@@ -147,6 +147,8 @@ window.__ModuleLoader__.load({
       }
 
       const [importText, setImportText] = React.useState('')
+      const [simText, setSimText] = React.useState('')
+      const [simResult, setSimResult] = React.useState(null)
       const [importOpen, setImportOpen] = React.useState(false)
       const [notice, setNotice] = React.useState('')
 
@@ -197,6 +199,50 @@ window.__ModuleLoader__.load({
           if (value && value.ok !== false) onApplied(value)
         }).catch(function () { /* ignore */ })
       }
+
+      const runSimulation = function () {
+        if (!simText.trim()) { setSimResult({ error: '先输入一段话' }); return }
+        const payload = { text: simText }
+        if (sessionId !== undefined) payload.sessionId = sessionId
+        call('evaluate', payload).then(function (value) {
+          if (value && value.ok !== false) setSimResult(value)
+          else setSimResult({ error: (value && value.error) || '试算失败' })
+        }).catch(function () { setSimResult({ error: '试算请求失败' }) })
+      }
+
+      const simSection = h('div', { className: 'dsh-ae-custom', key: 'sim' }, [
+        h('h4', { key: 't' }, '任务试算'),
+        h('p', { className: 'dsh-ae-hint', key: 'h' }, '输入一段话，看会自动判成什么档位（不改变当前会话）。'),
+        h('textarea', {
+          key: 'ta',
+          value: simText,
+          placeholder: '例如：设计一套完整的工程架构',
+          onChange: function (event) { setSimText(event.target.value) },
+          style: {
+            width: '100%', height: '52px', fontFamily: 'inherit', fontSize: '11px',
+            background: '#101114', color: '#e6e8ea',
+            border: '1px solid rgba(255,255,255,.16)', borderRadius: '6px', padding: '6px',
+          },
+        }),
+        h('button', {
+          key: 'go',
+          type: 'button',
+          className: 'dsh-ae-use',
+          'data-primary': '1',
+          style: { marginTop: '6px' },
+          onClick: runSimulation,
+        }, '试算'),
+        simResult ? h('div', { key: 'res' }, simResult.error
+          ? [h('p', { key: 'e', className: 'dsh-ae-hint' }, '错误：' + simResult.error)]
+          : [
+            h('p', { key: 'k', className: 'dsh-ae-hint' }, '类型：' + (simResult.kind ? simResult.kind.type : '—')),
+            h('p', { key: 'c', className: 'dsh-ae-hint' }, '复杂度：' + (simResult.kind ? simResult.kind.complexity : '—')),
+            h('p', { key: 'r', className: 'dsh-ae-hint' }, '推荐档位：' + (simResult.effort || '—')),
+            ...(Array.isArray(simResult.evidence) ? simResult.evidence.slice(0, 4).map(function (line, i) {
+              return h('p', { key: 'ev' + i, className: 'dsh-ae-hint' }, '· ' + line)
+            }) : []),
+          ]) : null,
+      ])
 
       const ioSection = h('div', { className: 'dsh-ae-custom', key: 'io' }, [
         h('h4', { key: 't' }, '配置搬运'),
@@ -308,6 +354,7 @@ window.__ModuleLoader__.load({
           }, '保存自定义'),
         ]),
         ioSection,
+        simSection,
       ])
     }
 

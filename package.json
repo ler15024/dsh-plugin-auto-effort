@@ -1,6 +1,6 @@
-﻿{
+{
   "name": "@local/dsh-auto-effort",
-  "version": "2.0.0-rc.3",
+  "version": "2.0.0-rc.4",
   "private": true,
   "type": "module",
   "description": "自适应推理强度调度：四档阶梯、任务继承、三级作用域与可解释决策。",
@@ -26,7 +26,8 @@
     "test": "node scripts/test.mjs",
     "bench": "node scripts/bench.mjs",
     "bundle": "node scripts/bundle-doc.mjs",
-    "package": "node scripts/package.mjs"
+    "package": "node scripts/package.mjs",
+    "verify": "node scripts/verify-install.mjs && node scripts/verify-real-state.mjs"
   },
   "dsh": {
     "bundle": {
@@ -41,5 +42,3 @@
     "@deepseek-ai/cordis": "^4.0.1"
   }
 }
-
-

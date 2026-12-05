@@ -17,6 +17,7 @@ c.check('调用 setThresholds', source.includes("call('setThresholds'"), true)
 c.check('调用 exportPolicy', source.includes("call('exportPolicy'"), true)
 c.check('调用 importPolicy', source.includes("call('importPolicy'"), true)
 c.check('有配置搬运入口', source.includes('导出配置') && source.includes('导入配置'), true)
+c.check('任务试算入口', source.includes('任务试算') && source.includes("call('evaluate'"), true)
 
 // 回归：面板曾用 fixed 定位被容器裁掉
 c.check('面板不用 fixed 定位', source.includes('position:fixed'), false)
@@ -30,4 +31,5 @@ c.check('三档策略文案', source.includes('经济') && source.includes('均�
 c.check('作用域文案', source.includes('全局') && source.includes('工作区') && source.includes('对话'), true)
 
 process.exit(c.done() ? 0 : 1)
+
 
