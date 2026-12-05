@@ -26,6 +26,8 @@ import {
   writeField,
 } from './lib/store.js'
 import { analyze } from './lib/features.js'
+import { inferWorkflow } from './lib/workflow.js'
+import { insightsFor } from './lib/insights.js'
 import { clampEffort, decide } from './lib/scheduler.js'
 
 export const name = 'auto-effort'
@@ -162,6 +164,9 @@ export function apply(ctx, config) {
     else if (decision.effort) metrics.decisions[decision.effort] = (metrics.decisions[decision.effort] || 0) + 1
     const type = decision.kind && decision.kind.type ? decision.kind.type : 'UNKNOWN'
     metrics.byType[type] = (metrics.byType[type] || 0) + 1
+    metrics.byWorkflow = metrics.byWorkflow || {}
+    const flowName = decision.workflow || 'UNKNOWN'
+    metrics.byWorkflow[flowName] = (metrics.byWorkflow[flowName] || 0) + 1
   }
 
   /** 一次状态快照。 */
@@ -222,6 +227,8 @@ export function apply(ctx, config) {
       decision,
       recommended: decision ? decision.effort : null,
       metrics: state.metrics,
+      insights: insightsFor(state.metrics),
+      modelCapability: { model, supported: capabilityOf(model).supported, rejected: capabilityOf(model).rejected || {} },
       applied: ctxInfo.sessionId && runtime.has(ctxInfo.sessionId) ? runtime.get(ctxInfo.sessionId).effort : null,
       boot: { migrated: loaded.warning || null },
     }
@@ -250,7 +257,7 @@ export function apply(ctx, config) {
     },
     /** 只读指标：每档决策次数、显式指定与迟滞次数、按任务类型分布。 */
     async metrics() {
-      return { ok: true, metrics: state.metrics }
+      return { ok: true, metrics: state.metrics, insights: insightsFor(state.metrics) }
     },
     /** 纯评估：不写状态、不改档位，供面板与外部模块试算。 */
     async evaluate(options) {
@@ -418,6 +425,21 @@ export function apply(ctx, config) {
     })
   }
 
+  /** 当前模型的能力记录：{ supported: [], rejected: { level: reason } }。 */
+  function capabilityOf(model) {
+    if (!model) return { supported: [], rejected: {} }
+    const table = state.capabilities || (state.capabilities = {})
+    const entry = table[model] || { supported: [], rejected: {} }
+    table[model] = entry
+    return entry
+  }
+
+  /** 已经确认不支持的档位直接跳过，避免每次重复失败。 */
+  function isRejected(model, effort) {
+    const entry = capabilityOf(model)
+    return Boolean(entry.rejected && entry.rejected[effort])
+  }
+
   /** 只试用户允许区间内的档位，绝不突破 min（AE-004）。 */
   function candidatesFor(wanted, min, max) {
     const target = clampEffort(wanted, min, max)
@@ -444,6 +466,11 @@ export function apply(ctx, config) {
       const effort = candidates[index]
       try {
         const current = agent.model.current()
+        if (isRejected(current && current.model, effort)) {
+          note(`${label} skip ${effort}: 该模型已标记不支持`)
+          attempt(index + 1, false)
+          return
+        }
         if (current && current.reasoningEffort === effort) {
           note(`${label} keep ${effort}`)
           return
@@ -453,6 +480,14 @@ export function apply(ctx, config) {
           if (version !== opSeq) return
           note(`${label} accepted ${effort}`)
           runtime.set(sessionId, { effort, at: Date.now() })
+          try {
+            const currentModel = agent.model.current()
+            const cap = capabilityOf(currentModel && currentModel.model)
+            cap.supported = [...new Set([...(cap.supported || []), effort])]
+            if (cap.rejected) delete cap.rejected[effort]
+          } catch (e) {
+            /* ignore */
+          }
           updateTask(state, sessionId, { lastEffort: effort, active: true })
           persist()
         }
@@ -471,6 +506,14 @@ export function apply(ctx, config) {
           return
         }
         note(`${label} rejected ${candidates[currentIndex]}: ${reason}`)
+        try {
+          const currentModel = agent.model.current()
+          const cap = capabilityOf(currentModel && currentModel.model)
+          cap.rejected = cap.rejected || {}
+          cap.rejected[candidates[currentIndex]] = reason.slice(0, 120)
+        } catch (e) {
+          /* ignore */
+        }
         attempt(currentIndex + 1, false)
       }
     }
@@ -494,11 +537,16 @@ export function apply(ctx, config) {
     const task = taskOf(state, sessionId)
     const policyResolved = resolvePolicy(state, sessionId, agent.session && agent.session.header ? agent.session.header.cwd : '')
     const decision = decide({ features, task, thresholds: tier.thresholds, min: settings.min, max: settings.max, policy: policyResolved.policy })
+    const cwd = agent.session && agent.session.header ? agent.session.header.cwd : ''
+    const flow = inferWorkflow(features, decision.kind, cwd)
+    decision.workflow = flow.workflow
+    decision.evidence = [...(decision.evidence || []), `工作流 ${flow.workflow}${flow.signals.length ? '（' + flow.signals.join('、') + '）' : ''}`]
 
     const previous = decisions.get(sessionId)
     decisions.set(sessionId, {
       effort: decision.effort,
       kind: decision.kind,
+      workflow: decision.workflow,
       reason: decision.reason,
       evidence: decision.evidence,
       chars: features.chars,
@@ -511,6 +559,7 @@ export function apply(ctx, config) {
       type: decision.kind.type,
       complexity: decision.kind.complexity,
       phase: phaseFor(decision.kind.type) || (task && task.phase) || 'execution',
+      workflow: flow.workflow,
     })
 
     if (previous && previous.effort === decision.effort && previous.reason === decision.reason) {
@@ -549,5 +598,7 @@ export function apply(ctx, config) {
 
   note(`boot v1.1.1 settings=${JSON.stringify(settings)} state=${JSON.stringify({ global: state.global, sessions: Object.keys(state.sessions).length })}`)
 }
+
+
 
 

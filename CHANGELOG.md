@@ -1,5 +1,25 @@
 ﻿# CHANGELOG
 
+## V1.6.0 — 工作流与洞察
+
+- 新增 `lib/workflow.js`：CHAT / SOFTWARE / CAD / DOCUMENT / RESEARCH / DATA / UNKNOWN。
+  线索来自任务分类与工作目录（如 `CAD` 路径、代码工程目录），判不出来就 UNKNOWN，不臆造。
+- 决策、任务记录、指标都带工作流维度（`metrics.byWorkflow`）。
+- 新增 `lib/insights.js`：基于真实计数的启发式洞察。
+  - 样本 <20 时明确说「样本不足，暂不下结论」；
+  - 高/最高档 ≥70% 告警；低档 ≥90% 提示；迟滞 ≥20% 提示；显式指定 ≥30% 提示；
+  - 每条都带数字证据，`autoEffort/metrics` 一并返回。
+
+## V1.7.0 — 能力学习
+
+- 状态新增 `capabilities`：按模型记录 `supported` 与 `rejected`（含拒绝原因）。
+- `select()` 成功即记录支持；失败即记录拒绝。已知不支持的档位下次直接跳过，不再重复试错。
+- `status.modelCapability` 暴露当前模型的能力表，重启后保留。
+- 不做主动能力探测（不为探测消耗付费请求）；未知即未知。
+
+### 测试
+- 新增 `test/workflow.test.mjs`（10 项）、`test/insights.test.mjs`（9 项）、`test/capability.test.mjs`（6 项）。
+- 十四组测试全部通过。
 ## V1.5.0 — 调度指标（部分交付）
 
 ### 已实现
@@ -135,6 +155,7 @@
 
 ## V1.1.0
 - 四档阶梯、三档预设、自动/手动、三级模式、Typert Remote、诊断日志。
+
 
 
 
