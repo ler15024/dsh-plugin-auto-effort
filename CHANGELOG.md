@@ -12,6 +12,20 @@
 - 新增 `test/lifecycle.test.mjs`：销毁时丢弃异步结果、快速两条消息以最后一条为准、相同决策不重复下发。
 - 全部 16 个测试文件通过。
 
+## V2.0.0 — 真机验收达成
+
+### 修复
+- `boot` 日志版本号改为读取 `package.json`（此前写死 v1.1.1，误导自检）。
+- `remote registered` 日志改为由 `REMOTE_METHODS` 动态生成，不再写死 6 个方法。
+- `status.effort` 在适配器不返回 `reasoningEffort` 时，回退到最近一次真实下发的档位，GUI 不再显示 `—`。
+
+### 真机证据
+- 重启后：`turn 76 effective off`（2 字）、`turn 77 effective high`（862 字）。
+- 状态：`version 2`、`metrics.byWorkflow`、`capabilities.deepseek-flash.supported = off,high`、`tasks` 带 `type/complexity/workflow`。
+- 窗口截图确认四个胶囊（当前/写入/策略/阈值）均正常渲染且数值与状态一致。
+
+### 仍未实现
+- 真实 token 统计与费用估算：宿主无可确认的 usage 契约，保持 BLOCKED。
 ## V2.0.0-rc.4 — 任务试算与安装自检
 
 - 阈值面板新增「任务试算」：输入一段话，直接看任务类型、复杂度、推荐档位与依据；只调用 `evaluate`，不改当前会话。
@@ -202,6 +216,7 @@
 
 ## V1.1.0
 - 四档阶梯、三档预设、自动/手动、三级模式、Typert Remote、诊断日志。
+
 
 
 

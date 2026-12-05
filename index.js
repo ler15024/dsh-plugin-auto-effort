@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 自动推理强度调度器（宿主半边）。
  *
  * 调度点仍是 agent/inbox/inserted：turn/start 期间追加 session 会撞上重入检查，
@@ -29,6 +29,9 @@ import { analyze } from './lib/features.js'
 import { inferWorkflow } from './lib/workflow.js'
 import { insightsFor } from './lib/insights.js'
 import { clampEffort, decide } from './lib/scheduler.js'
+
+/** 对外暴露的远程方法；日志与注册共用这一份，避免漂移。 */
+const REMOTE_METHODS = ['getMode', 'status', 'metrics', 'evaluate', 'explainDecision', 'exportPolicy', 'importPolicy', 'setMode', 'setPolicy', 'setThresholds', 'recordOutcome']
 
 export const name = 'auto-effort'
 
@@ -187,6 +190,11 @@ export function apply(ctx, config) {
       }
     } catch (error) {
       /* ignore */
+    }
+    // 有些适配器的 current() 不带 reasoningEffort；退回最近一次真正下发的档位，
+    // 保证 GUI 不会一直显示占位符。
+    if (effort === null && ctxInfo.sessionId && runtime.has(ctxInfo.sessionId)) {
+      effort = runtime.get(ctxInfo.sessionId).effort || null
     }
     const decision = ctxInfo.sessionId ? decisions.get(ctxInfo.sessionId) || null : null
     const tierValues = {
@@ -455,8 +463,7 @@ export function apply(ctx, config) {
     face: 'host',
     schemas: [],
     model: { services: [], events: [], objects: [] },
-    invocations: ['getMode', 'status', 'metrics', 'evaluate', 'explainDecision', 'exportPolicy', 'importPolicy', 'setMode', 'setPolicy', 'setThresholds', 'recordOutcome'].map((method) =>
-      remoteInvocation(method, ['options'])),
+    invocations: REMOTE_METHODS.map((method) => remoteInvocation(method, ['options'])),
   }
   try {
     if (typeof ctx.provide === 'function') ctx.provide('autoEffort', remote)
@@ -467,7 +474,7 @@ export function apply(ctx, config) {
     const register = (typert) => {
       try {
         typert.typert.register(contribution)
-        note('remote registered: autoEffort/{getMode,status,evaluate,setMode,setThresholds,recordOutcome}')
+        note('remote registered: autoEffort/{' + REMOTE_METHODS.join(',') + '}')
       } catch (error) {
         note(`remote register failed: ${String(error)}`)
       }
@@ -688,6 +695,7 @@ export function apply(ctx, config) {
   }
   note(`boot v${bootVersion} settings=${JSON.stringify(settings)} state=${JSON.stringify({ global: state.global, sessions: Object.keys(state.sessions).length })}`)
 }
+
 
 
 
