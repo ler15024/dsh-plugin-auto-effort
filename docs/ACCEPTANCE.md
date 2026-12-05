@@ -1,4 +1,4 @@
-# 验收状态（截至 V2.0.0-rc.1）
+﻿# 验收状态（截至 V2.0.0-rc.1）
 
 状态词含义：
 
@@ -29,6 +29,8 @@
 | 成本对照实验 | BLOCKED | 依赖上一项 |
 | 与 DSH-WC 可选联动 | STATIC_PASS | docs/INTEGRATION.md，接口已注册 |
 | 插件自身开销 | UNIT_TEST_PASS | docs/BENCHMARK.md：P95 0.015 ms |
+| 调度时机正确 | MOCK_HOST_PASS | event-timing：turn/start 不调用 select |
+| 客户端契约 | STATIC_PASS | client.test.mjs：槽位/接口/禁用态/定位回归 |
 | 稳定安装/升级/禁用/卸载 | NOT_RUN | 需重启宿主后验证 |
 | 完整源码/测试/文档 | PASS | 16 个测试文件、5 份文档、CHANGELOG |
 
@@ -46,3 +48,4 @@
 
 源码功能面已覆盖到 V2.0.0 的设计范围，但**真机验收尚未完成**，真实 token 成本部分因缺少契约未实现。
 在完成重启验证之前，本插件只能称为 **V2.0.0-rc.1**。
+
