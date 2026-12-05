@@ -1,9 +1,9 @@
-// V1.2.1：任务上下文的落库、阶段推断、失败计数驱动的续作升档。
+﻿// V1.2.1：任务上下文的落库、阶段推断、失败计数驱动的续作升档。
 import { sandbox, newHost, makeAgent, createChecker } from './helpers.mjs'
 
 const box = sandbox()
 const c = createChecker()
-const host = await newHost({})
+const host = await newHost({ downCooldownMs: 0 }) // 冷却另测，这里只看任务上下文
 
 const a = makeAgent('s1', 'D:\\proj', { effort: 'low' })
 host.emit('agent/created', { agent: a.agent })
@@ -51,3 +51,4 @@ c.check('新话题改写任务类型', afterTopic.task.type, 'QUICK_QA')
 
 box.cleanup()
 process.exit(c.done() ? 0 : 1)
+

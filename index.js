@@ -65,6 +65,8 @@ function settingsOf(config) {
     max: effort(raw.max, 'max'),
     policy,
     thresholds: normThresholds({ offTo: raw.offTo, lowTo: raw.lowTo, highTo: raw.highTo }, DEFAULT_THRESHOLDS),
+    upCooldownMs: Number.isFinite(raw.upCooldownMs) && raw.upCooldownMs >= 0 ? raw.upCooldownMs : 0,
+    downCooldownMs: Number.isFinite(raw.downCooldownMs) && raw.downCooldownMs >= 0 ? raw.downCooldownMs : 90000,
   }
 }
 
@@ -88,6 +90,30 @@ export function apply(ctx, config) {
   const settings = settingsOf(config)
   const agents = new Map() // sessionId -> agent
   const decisions = new Map() // sessionId -> 最近一次决策
+  const runtime = new Map() // sessionId -> { effort, at } 实际下发记录，用于迟滞
+  const COOLDOWN_UP_MS = settings.upCooldownMs // 升档冷却：默认 0，不拖延必要的提升
+  const COOLDOWN_DOWN_MS = settings.downCooldownMs // 降档冷却：默认 90 秒，避免来回抖动
+  const URGENT_JUMP = 2 // 连升两级视为紧急，跳过冷却
+
+  /** 迟滞门：决定这次是否真的下发，或者先保持上一档。 */
+  function gateEffort(sessionId, wanted, now) {
+    const previous = runtime.get(sessionId)
+    if (!previous || !previous.effort) return { effort: wanted, held: false }
+    if (previous.effort === wanted) return { effort: wanted, held: false }
+    const from = EFFORTS.indexOf(previous.effort)
+    const to = EFFORTS.indexOf(wanted)
+    if (from < 0 || to < 0) return { effort: wanted, held: false }
+    const elapsed = now - previous.at
+    if (to > from) {
+      if (to - from >= URGENT_JUMP) return { effort: wanted, held: false }
+      return elapsed >= COOLDOWN_UP_MS
+        ? { effort: wanted, held: false }
+        : { effort: previous.effort, held: true }
+    }
+    return elapsed >= COOLDOWN_DOWN_MS
+      ? { effort: wanted, held: false }
+      : { effort: previous.effort, held: true }
+  }
   let opSeq = 0 // 决策版本号，防止旧异步结果覆盖新状态
 
   const loaded = loadState(stateDir())
@@ -382,6 +408,7 @@ export function apply(ctx, config) {
         const settle = () => {
           if (version !== opSeq) return
           note(`${label} accepted ${effort}`)
+          runtime.set(sessionId, { effort, at: Date.now() })
           updateTask(state, sessionId, { lastEffort: effort, active: true })
           persist()
         }
@@ -446,7 +473,16 @@ export function apply(ctx, config) {
       return
     }
     note(`inbox:${String(message && message.id)} ${decision.effort} (${decision.reason}) chars=${features.chars} msgs=${features.count}`)
-    applyEffort(agent, decision.effort, settings.min, settings.max, `inbox:${String(message && message.id)}`)
+
+    // 用户显式指定不参与迟滞；自动决策才需要防抖。
+    const gated = decision.reason === 'explicit'
+      ? { effort: decision.effort, held: false }
+      : gateEffort(sessionId, decision.effort, Date.now())
+    if (gated.held) {
+      note(`hold ${gated.effort} (want ${decision.effort}, reason=${decision.reason})`)
+      return
+    }
+    applyEffort(agent, gated.effort, settings.min, settings.max, `inbox:${String(message && message.id)}`)
   })
 
   // 观测：回合真正开始时记录实际档位，作为"确实生效"的证据。

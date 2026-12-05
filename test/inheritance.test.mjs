@@ -1,9 +1,9 @@
-// AE-001：续作指令继承任务上下文，不因字数短而降档；无上下文时保守回退。
+﻿// AE-001：续作指令继承任务上下文，不因字数短而降档；无上下文时保守回退。
 import { sandbox, newHost, makeAgent, createChecker } from './helpers.mjs'
 
 const box = sandbox()
 const c = createChecker()
-const host = await newHost({})
+const host = await newHost({ downCooldownMs: 0 }) // 关掉降档冷却，专注测继承语义
 
 const a = makeAgent('s1', 'D:\\proj', { effort: 'low' })
 host.emit('agent/created', { agent: a.agent })
@@ -32,3 +32,4 @@ c.check('新话题不再继承工程档位', a.effort, 'off')
 
 box.cleanup()
 process.exit(c.done() ? 0 : 1)
+
