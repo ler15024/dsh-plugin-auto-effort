@@ -154,6 +154,16 @@ export function apply(ctx, config) {
     return { agent, sessionId: wanted, workspaceKey: cwd, error: null }
   }
 
+  /** 记一笔调度指标；只记宿主真实发生的事。 */
+  function count(decision, held) {
+    const metrics = state.metrics || (state.metrics = { decisions: { off: 0, low: 0, high: 0, max: 0 }, explicit: 0, held: 0, byType: {} })
+    if (decision.reason === 'explicit') metrics.explicit += 1
+    else if (held) metrics.held += 1
+    else if (decision.effort) metrics.decisions[decision.effort] = (metrics.decisions[decision.effort] || 0) + 1
+    const type = decision.kind && decision.kind.type ? decision.kind.type : 'UNKNOWN'
+    metrics.byType[type] = (metrics.byType[type] || 0) + 1
+  }
+
   /** 一次状态快照。 */
   function snapshot(options) {
     const ctxInfo = contextOf(options)
@@ -211,6 +221,7 @@ export function apply(ctx, config) {
       task: ctxInfo.sessionId ? taskOf(state, ctxInfo.sessionId) : null,
       decision,
       recommended: decision ? decision.effort : null,
+      metrics: state.metrics,
       applied: ctxInfo.sessionId && runtime.has(ctxInfo.sessionId) ? runtime.get(ctxInfo.sessionId).effort : null,
       boot: { migrated: loaded.warning || null },
     }
@@ -236,6 +247,10 @@ export function apply(ctx, config) {
     },
     async status(options) {
       return snapshot(options)
+    },
+    /** 只读指标：每档决策次数、显式指定与迟滞次数、按任务类型分布。 */
+    async metrics() {
+      return { ok: true, metrics: state.metrics }
     },
     /** 纯评估：不写状态、不改档位，供面板与外部模块试算。 */
     async evaluate(options) {
@@ -351,7 +366,7 @@ export function apply(ctx, config) {
     face: 'host',
     schemas: [],
     model: { services: [], events: [], objects: [] },
-    invocations: ['getMode', 'status', 'evaluate', 'setMode', 'setPolicy', 'setThresholds', 'recordOutcome'].map((method) =>
+    invocations: ['getMode', 'status', 'metrics', 'evaluate', 'setMode', 'setPolicy', 'setThresholds', 'recordOutcome'].map((method) =>
       remoteInvocation(method, ['options'])),
   }
   try {
@@ -510,8 +525,11 @@ export function apply(ctx, config) {
       : gateEffort(sessionId, decision.effort, Date.now())
     if (gated.held) {
       note(`hold ${gated.effort} (want ${decision.effort}, reason=${decision.reason})`)
+      count(decision, true)
+      persist()
       return
     }
+    count(decision, false)
     applyEffort(agent, gated.effort, settings.min, settings.max, `inbox:${String(message && message.id)}`)
   })
 

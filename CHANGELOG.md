@@ -1,5 +1,18 @@
 ﻿# CHANGELOG
 
+## V1.5.0 — 调度指标（部分交付）
+
+### 已实现
+- 状态新增 `metrics`：每档决策次数（off/low/high/max）、显式指定次数、迟滞挡下次数、按任务类型分布。
+- 每次决策与迟滞都落盘，重启后保留。
+- 新远程接口 `autoEffort/metrics`，`status.metrics` 同样可读。
+
+### 未实现（BLOCKED，不臆造）
+- **真实 token 统计与费用估算**：需要宿主暴露每次请求的 usage 字段（input/output/reasoning/cache），当前会话没有可确认的契约，未做假设性实现。
+- 因此 `V1.5.0` 的「成本对照实验」与「无效消耗识别」保留在后续版本，等真实 usage 数据可用。
+
+### 测试
+- 新增 `test/metrics.test.mjs`（7 项）：分档计数、显式计数、类型分布、重启保留、迟滞计数。
 ## V1.4.0 — 策略体系
 
 - 四种策略：`economy`（经济）、`balanced`（均衡，默认）、`quality`（质量）、`manual`（手动）。
@@ -122,6 +135,7 @@
 
 ## V1.1.0
 - 四档阶梯、三档预设、自动/手动、三级模式、Typert Remote、诊断日志。
+
 
 
 
