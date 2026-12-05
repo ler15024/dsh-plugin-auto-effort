@@ -68,6 +68,17 @@ function settingsOf(config) {
   }
 }
 
+/** 由任务类型推断工程阶段。 */
+function phaseFor(type) {
+  if (type === 'SYSTEM_ARCHITECTURE') return 'architecture'
+  if (type === 'REFACTOR') return 'implementation'
+  if (type === 'CODE_GENERATION') return 'implementation'
+  if (type === 'DEBUGGING') return 'debugging'
+  if (type === 'CODE_REVIEW') return 'verification'
+  if (type === 'CONTINUATION') return null
+  return 'execution'
+}
+
 /** 结构化错误。 */
 function fail(code, detail) {
   return { ok: false, error: code, detail: detail || null }
@@ -161,6 +172,7 @@ export function apply(ctx, config) {
       provider,
       model,
       levels: EFFORTS,
+      task: ctxInfo.sessionId ? taskOf(state, ctxInfo.sessionId) : null,
       decision,
       boot: { migrated: loaded.warning || null },
     }
@@ -421,6 +433,14 @@ export function apply(ctx, config) {
       messages: features.count,
       at: Date.now(),
     })
+    // 任务上下文落库：类型、复杂度、阶段；续作时据此继承（V1.2.1）。
+    updateTask(state, sessionId, {
+      active: true,
+      type: decision.kind.type,
+      complexity: decision.kind.complexity,
+      phase: phaseFor(decision.kind.type) || (task && task.phase) || 'execution',
+    })
+
     if (previous && previous.effort === decision.effort && previous.reason === decision.reason) {
       note(`inbox:${String(message && message.id)} keep ${decision.effort} (${decision.reason})`)
       return

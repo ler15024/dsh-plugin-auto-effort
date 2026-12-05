@@ -1,5 +1,15 @@
 ﻿# CHANGELOG
 
+## V1.2.1 — 任务上下文
+
+- 决策后把任务写入状态：`type`、`complexity`、`phase`、`active`。
+- 阶段按类型推断：架构→architecture、重构/实现→implementation、调试→debugging、评审→verification、其余→execution。
+- `status.task` 暴露当前任务记录，GUI/外部模块可读。
+- 连续失败两次后，续作自动升一档；成功后计数清零；`finished:true` 结束继承。
+- 新话题会重写任务类型，不会永久继承工程档位。
+
+### 测试
+- 新增 `test/task-context.test.mjs`（13 项）：类型/复杂度/阶段落库、失败计数、续作升档、任务结束回落、新话题改写。
 ## V1.2.0 — 多维度任务分类
 
 ### 新增
@@ -69,4 +79,5 @@
 
 ## V1.1.0
 - 四档阶梯、三档预设、自动/手动、三级模式、Typert Remote、诊断日志。
+
 
