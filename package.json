@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "@local/dsh-auto-effort",
   "version": "2.0.0-rc.1",
   "private": true,
@@ -23,7 +23,10 @@
     "docs/"
   ],
   "scripts": {
-    "test": "node scripts/test.mjs"
+    "test": "node scripts/test.mjs",
+    "bench": "node scripts/bench.mjs",
+    "bundle": "node scripts/bundle-doc.mjs",
+    "package": "node scripts/package.mjs"
   },
   "dsh": {
     "bundle": {
@@ -38,10 +41,3 @@
     "@deepseek-ai/cordis": "^4.0.1"
   }
 }
-
-
-
-
-
-
-
