@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 自动推理强度调度器（宿主半边）。
  *
  * 调度点仍是 agent/inbox/inserted：turn/start 期间追加 session 会撞上重入检查，
@@ -414,6 +414,7 @@ export function apply(ctx, config) {
     const previous = decisions.get(sessionId)
     decisions.set(sessionId, {
       effort: decision.effort,
+      kind: decision.kind,
       reason: decision.reason,
       evidence: decision.evidence,
       chars: features.chars,
@@ -444,3 +445,4 @@ export function apply(ctx, config) {
 
   note(`boot v1.1.1 settings=${JSON.stringify(settings)} state=${JSON.stringify({ global: state.global, sessions: Object.keys(state.sessions).length })}`)
 }
+

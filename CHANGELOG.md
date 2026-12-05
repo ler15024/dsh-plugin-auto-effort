@@ -1,6 +1,19 @@
-# CHANGELOG
+﻿# CHANGELOG
 
-## V1.1.1 — 基础缺陷修复（进行中）
+## V1.2.0 — 多维度任务分类
+
+### 新增
+- `lib/classify.js`：14 种任务类型（TRIVIAL / QUICK_QA / TRANSLATION / SUMMARIZATION / TEXT_GENERATION / CODE_GENERATION / CODE_REVIEW / DEBUGGING / PROFESSIONAL_ANALYSIS / MATHEMATICAL_REASONING / REFACTOR / SYSTEM_ARCHITECTURE / CONTINUATION / UNKNOWN）。
+- 复杂度评分 0..1：类型基准 + 长度 + 附件 + 产出规模 + 连续失败的加权，按 100 分制取整，全部命中项写入 `signals`。
+- 分类下限：复杂度 ≥0.75 至少 `high`，≥0.55 至少 `low`。
+- 分类封顶：轻任务（问答 / 翻译 / 总结）在低复杂度下最多 `high`——长文本不再必然 `max`。
+- `decide()` 返回值与 `status.decision`、`evaluate` 都带 `kind`（类型 / 复杂度 / 命中项）。
+- 悬停模式胶囊可看到最近一次决策的类型与复杂度。
+
+### 测试
+- 新增 `test/classify.test.mjs`（22 项断言）：九种类型识别、架构/调试直接到 high、翻译与问候保持 off、超长总结被封顶、续作继承复杂度、evaluate 不改档位。
+- 六组测试全部通过。
+## V1.1.1 — 基础缺陷修复
 
 按 AE-001 … AE-011 逐项修复，全部带回归测试。
 
@@ -56,3 +69,4 @@
 
 ## V1.1.0
 - 四档阶梯、三档预设、自动/手动、三级模式、Typert Remote、诊断日志。
+

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 客户端半边：输入框右侧的小控件。
  *
  *   当前 ● 自动 高   —— 宿主此刻的真实生效状态，点一下切自动/手动
@@ -301,9 +301,14 @@ window.__ModuleLoader__.load({
         })
       }
 
+      const decision = snapshot ? snapshot.decision : null
+      const kindSuffix = decision && decision.kind && decision.kind.type
+        ? '；最近决策：' + decision.kind.type + '（复杂度 ' + decision.kind.complexity + '，' + decision.reason + '）'
+        : ''
       const modeTitle = '当前生效：' + (manual ? '手动' : '自动')
         + '（来自' + SCOPE_LABEL[source] + '层）'
         + '；实际档位：' + (effort === null || effort === undefined ? '适配器默认' : effort)
+        + kindSuffix
         + '。点击 → 在「' + SCOPE_LABEL[activeScope] + '」层写成 ' + (manual ? '自动' : '手动') + '。'
 
       const scopeTitle = '写入范围：' + SCOPE_LABEL[activeScope]

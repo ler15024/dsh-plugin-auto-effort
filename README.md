@@ -1,4 +1,4 @@
-# Auto reasoning effort（自适应推理强度调度）
+﻿# Auto reasoning effort（自适应推理强度调度）
 
 每回合开始前，按「任务难度 + 上下文 + 你的设置」选择推理强度，在正确的地方花推理、在机械的地方省下来。
 
@@ -22,6 +22,27 @@
 
 插件被禁用时，胶囊显示「已禁用」并拒绝点击。
 
+## 任务分类（V1.2.0）
+
+每次决策前先识别任务类型，再决定档位：
+
+| 类型 | 例子 | 基准复杂度 |
+| --- | --- | ---: |
+| SYSTEM_ARCHITECTURE | 设计工程架构 | 0.90 |
+| MATHEMATICAL_REASONING | 证明、推导 | 0.80 |
+| REFACTOR | 重构、迁移 | 0.80 |
+| DEBUGGING | 报错、定位 | 0.75 |
+| CODE_REVIEW / PROFESSIONAL_ANALYSIS | 评审、权衡 | 0.65 |
+| CODE_GENERATION | 实现函数 | 0.60 |
+| TEXT_GENERATION | 写作 | 0.40 |
+| SUMMARIZATION | 总结 | 0.35 |
+| TRANSLATION | 翻译 | 0.30 |
+| QUICK_QA / TRIVIAL | 问候 | 0.15 / 0.05 |
+
+复杂度 = 类型基准 + 长度 + 附件 + 产出规模 + 连续失败，取 0..1。
+**下限**：≥0.75 至少「高」；**封顶**：问答/翻译/总结在低复杂度下最多「高」，所以长文本不会必然顶到「最高」。
+
+悬停模式胶囊可以看到最近一次决策的类型、复杂度与原因。
 ## 选档规则
 
 1. **四段阶梯**：按三个切点把输入长度分成 关 / 低 / 高 / 最高；
@@ -78,3 +99,4 @@ node scripts/verify-state.mjs <状态目录> [--write]   # 校验状态迁移
 
 - `docs/ARCHITECTURE.md`：调度点、模块划分、数据结构、接口
 - `CHANGELOG.md`：按 AE 编号的修复记录
+
