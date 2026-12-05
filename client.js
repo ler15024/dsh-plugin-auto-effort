@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 客户端半边：输入框右侧的小控件。
  *
  *   当前 ● 自动 高   —— 宿主此刻的真实生效状态，点一下切自动/手动
@@ -244,6 +244,8 @@ window.__ModuleLoader__.load({
       React.useEffect(function () {
         let alive = true
         const tick = function () {
+          // 页面不可见时跳过轮询，减少无意义 Remote 请求。
+          if (typeof document !== 'undefined' && document.hidden) return
           call('status', query).then(function (value) {
             if (!alive || !value) return
             setSnapshot(value)
@@ -260,9 +262,12 @@ window.__ModuleLoader__.load({
         }
         tick()
         const timer = setInterval(tick, 1500)
+        const onVisible = function () { if (!document.hidden) tick() }
+        document.addEventListener('visibilitychange', onVisible)
         return function () {
           alive = false
           clearInterval(timer)
+          document.removeEventListener('visibilitychange', onVisible)
         }
       }, [call, sessionId])
 
@@ -462,5 +467,6 @@ window.__ModuleLoader__.load({
     }
   },
 })
+
 
 

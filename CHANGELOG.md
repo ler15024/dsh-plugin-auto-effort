@@ -1,5 +1,23 @@
 ﻿# CHANGELOG
 
+## V1.8.0 — 性能
+
+- 新增 `scripts/bench.mjs`：纯函数微基准与状态体积测量。
+- 实测 P95 约 0.015 ms，200 会话状态文件约 53 KB（见 docs/BENCHMARK.md）。
+- 客户端轮询在页面不可见时跳过，可见时恢复。
+
+## V1.9.0 — 测试矩阵
+
+- 新增 `test/integration.test.mjs`：七步工程链路（立项 → 续作 → 机械执行 → 失败 → 修复 → 闲聊 → 任务结束）。
+- 新增 `test/lifecycle.test.mjs`：销毁时丢弃异步结果、快速两条消息以最后一条为准、相同决策不重复下发。
+- 全部 16 个测试文件通过。
+
+## V2.0.0-rc.1 — 联动与验收
+
+- 新增 `docs/INTEGRATION.md`：与 DSH-WC 等外部模块的可选联动契约与安全边界。
+- 新增 `docs/ACCEPTANCE.md`：逐项验收状态（含 NOT_RUN / BLOCKED 的如实标注）。
+- 能力表、指标、洞察、决策解释全部通过 Remote 暴露。
+- **待办**：真实宿主验收（需重启）与真实 token 统计（缺契约）。
 ## V1.6.0 — 工作流与洞察
 
 - 新增 `lib/workflow.js`：CHAT / SOFTWARE / CAD / DOCUMENT / RESEARCH / DATA / UNKNOWN。
@@ -155,6 +173,7 @@
 
 ## V1.1.0
 - 四档阶梯、三档预设、自动/手动、三级模式、Typert Remote、诊断日志。
+
 
 
 
