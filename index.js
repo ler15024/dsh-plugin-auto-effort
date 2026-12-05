@@ -18,6 +18,7 @@ import {
   loadState,
   normThresholds,
   resolveMode,
+  resolvePolicy,
   resolveThresholds,
   saveState,
   taskOf,
@@ -59,6 +60,7 @@ function settingsOf(config) {
   const raw = config ?? {}
   const effort = (value, fallback) => (EFFORTS.includes(value) ? value : fallback)
   const policy = ['economy', 'balanced', 'quality', 'manual'].includes(raw.policy) ? raw.policy : 'balanced'
+  // 策略也可以由状态覆盖（三级继承），这里只是插件默认值。
   return {
     enabled: raw.enabled === undefined ? true : raw.enabled !== false,
     min: effort(raw.min, 'off'),
@@ -157,6 +159,7 @@ export function apply(ctx, config) {
     const ctxInfo = contextOf(options)
     const mode = resolveMode(state, ctxInfo.sessionId, ctxInfo.workspaceKey)
     const tier = resolveThresholds(state, ctxInfo.sessionId, ctxInfo.workspaceKey)
+    const policyNow = resolvePolicy(state, ctxInfo.sessionId, ctxInfo.workspaceKey)
     let effort = null
     let model = null
     let provider = null
@@ -189,6 +192,13 @@ export function apply(ctx, config) {
       },
       thresholds: tier.thresholds,
       thresholdsSource: tier.source,
+      policy: policyNow.policy,
+      policySource: policyNow.source,
+      policyValues: {
+        global: state.global.policy || null,
+        workspace: ctxInfo.workspaceKey && state.workspaces[ctxInfo.workspaceKey] ? state.workspaces[ctxInfo.workspaceKey].policy || null : null,
+        session: ctxInfo.sessionId && state.sessions[ctxInfo.sessionId] ? state.sessions[ctxInfo.sessionId].policy || null : null,
+      },
       thresholdValues: tierValues,
       preset: presetOf(tier.thresholds),
       limits: { min: settings.min, max: settings.max, policy: settings.policy },
@@ -200,6 +210,8 @@ export function apply(ctx, config) {
       levels: EFFORTS,
       task: ctxInfo.sessionId ? taskOf(state, ctxInfo.sessionId) : null,
       decision,
+      recommended: decision ? decision.effort : null,
+      applied: ctxInfo.sessionId && runtime.has(ctxInfo.sessionId) ? runtime.get(ctxInfo.sessionId).effort : null,
       boot: { migrated: loaded.warning || null },
     }
   }
@@ -231,13 +243,14 @@ export function apply(ctx, config) {
       const features = analyze([{ content: [{ type: 'text', text: String(input.text || '') }] }])
       const tier = resolveThresholds(state, input.sessionId || null, input.workspaceKey || null)
       const task = taskOf(state, input.sessionId || null)
+      const policyNow = resolvePolicy(state, input.sessionId || null, input.workspaceKey || null)
       const result = decide({
         features,
         task,
         thresholds: tier.thresholds,
         min: settings.min,
         max: settings.max,
-        policy: input.policy || settings.policy,
+        policy: input.policy || policyNow.policy,
       })
       return { ok: true, features, ...result, thresholds: tier.thresholds, thresholdsSource: tier.source }
     },
@@ -266,6 +279,22 @@ export function apply(ctx, config) {
       }
       persist()
       note(`setMode scope=${scope} mode=${mode} session=${info.sessionId || '-'} workspace=${info.workspaceKey || '-'}`)
+      return snapshot(input)
+    },
+    /** 写入某层策略。 */
+    async setPolicy(options) {
+      const input = options || {}
+      const scope = input.scope ? String(input.scope) : 'global'
+      const policy = ['economy', 'balanced', 'quality', 'manual'].includes(input.policy) ? input.policy : null
+      if (policy === null) return fail('INVALID_POLICY')
+      if (!['session', 'workspace', 'global'].includes(scope)) return fail('INVALID_SCOPE')
+      const info = contextOf(input)
+      if (scope === 'session' && (!info.sessionId || info.error)) return fail('SESSION_NOT_FOUND')
+      if (scope === 'workspace' && !info.workspaceKey) return fail('WORKSPACE_NOT_FOUND')
+      const key = scope === 'session' ? info.sessionId : scope === 'workspace' ? info.workspaceKey : null
+      if (!writeField(state, scope, key, 'policy', policy)) return fail('INVALID_SCOPE')
+      persist()
+      note(`setPolicy scope=${scope} policy=${policy}`)
       return snapshot(input)
     },
     async setThresholds(options) {
@@ -322,7 +351,7 @@ export function apply(ctx, config) {
     face: 'host',
     schemas: [],
     model: { services: [], events: [], objects: [] },
-    invocations: ['getMode', 'status', 'evaluate', 'setMode', 'setThresholds', 'recordOutcome'].map((method) =>
+    invocations: ['getMode', 'status', 'evaluate', 'setMode', 'setPolicy', 'setThresholds', 'recordOutcome'].map((method) =>
       remoteInvocation(method, ['options'])),
   }
   try {
@@ -448,7 +477,8 @@ export function apply(ctx, config) {
     const features = analyze(pending)
     const tier = resolveThresholds(state, sessionId, agent.session && agent.session.header ? agent.session.header.cwd : '')
     const task = taskOf(state, sessionId)
-    const decision = decide({ features, task, thresholds: tier.thresholds, min: settings.min, max: settings.max, policy: settings.policy })
+    const policyResolved = resolvePolicy(state, sessionId, agent.session && agent.session.header ? agent.session.header.cwd : '')
+    const decision = decide({ features, task, thresholds: tier.thresholds, min: settings.min, max: settings.max, policy: policyResolved.policy })
 
     const previous = decisions.get(sessionId)
     decisions.set(sessionId, {
@@ -501,4 +531,5 @@ export function apply(ctx, config) {
 
   note(`boot v1.1.1 settings=${JSON.stringify(settings)} state=${JSON.stringify({ global: state.global, sessions: Object.keys(state.sessions).length })}`)
 }
+
 

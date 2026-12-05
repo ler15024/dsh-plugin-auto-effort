@@ -1,4 +1,4 @@
-// V1.3.0：迟滞。降档要等冷却，升档立即生效，显式指令不受限。
+﻿// V1.3.0：迟滞。降档要等冷却，升档立即生效，显式指令不受限。
 import { sandbox, newHost, makeAgent, createChecker } from './helpers.mjs'
 
 const c = createChecker()
@@ -15,6 +15,9 @@ function archMessage(id) {
   host.emit('agent/created', { agent: a.agent })
   host.emit('agent/inbox/inserted', { agent: a.agent, message: archMessage('m1') })
   c.check('架构任务升到 high', a.effort, 'high')
+  const view = await host.api.status({ sessionId: 's1' })
+  c.check('status 暴露推荐档位', view.recommended, 'high')
+  c.check('status 暴露实际档位', view.applied, 'high')
   host.emit('agent/inbox/inserted', { agent: a.agent, message: { id: 'm2', content: [{ type: 'text', text: '你好' }] } })
   c.check('90 秒内不降档', a.effort, 'high')
   host.emit('agent/inbox/inserted', { agent: a.agent, message: { id: 'm3', content: [{ type: 'text', text: '这次不要思考' }] } })
@@ -49,3 +52,4 @@ function archMessage(id) {
 }
 
 process.exit(c.done() ? 0 : 1)
+

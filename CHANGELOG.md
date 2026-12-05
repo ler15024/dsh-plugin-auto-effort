@@ -1,5 +1,23 @@
 ﻿# CHANGELOG
 
+## V1.4.0 — 策略体系
+
+- 四种策略：`economy`（经济）、`balanced`（均衡，默认）、`quality`（质量）、`manual`（手动）。
+- 策略与模式、阈值一样支持 **会话 > 工作区 > 全局** 继承。
+- 新增远程接口 `autoEffort/setPolicy`，错误码 `INVALID_POLICY`。
+- `status` 返回 `policy`、`policySource`、`policyValues`（三层原值）。
+- `evaluate` 在未显式指定时使用解析后的策略。
+
+## V1.4.1 — GUI 决策可见
+
+- 输入框旁新增「策略」胶囊：经济 → 均衡 → 质量循环，写入当前所选作用域；本层已设置时高亮。
+- `status` 新增 `recommended`（本次推荐）与 `applied`（最近成功下发），与 `effort`（当前实际）分开显示。
+- 阈值面板新增「本次决策」区块：任务类型、复杂度、推荐/实际档位、原因与前四条依据，全部来自宿主真实记录。
+
+### 测试
+- 新增 `test/policy.test.mjs`（13 项）：三级继承、非法值、跨工作区隔离、策略对档位的影响。
+- `hysteresis.test.mjs` 增加 recommended/applied 断言。
+- 十组测试全部通过。
 ## V1.3.0 — 动态升降档与迟滞
 
 ### 升档
@@ -104,6 +122,7 @@
 
 ## V1.1.0
 - 四档阶梯、三档预设、自动/手动、三级模式、Typert Remote、诊断日志。
+
 
 
 

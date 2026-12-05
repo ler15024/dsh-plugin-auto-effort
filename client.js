@@ -17,6 +17,8 @@ window.__ModuleLoader__.load({
     const EFFORT_LABEL = { off: '关', low: '低', high: '高', max: '最高' }
     const SCOPE_LABEL = { global: '全局', workspace: '工作区', session: '对话' }
     const SCOPE_ORDER = ['session', 'workspace', 'global']
+    const POLICY_LABEL = { economy: '经济', balanced: '均衡', quality: '质量' }
+    const POLICY_ORDER = ['economy', 'balanced', 'quality']
 
     /** 三档预设；和宿主的 PRESETS 保持一致。 */
     const PLANS = [
@@ -123,6 +125,27 @@ window.__ModuleLoader__.load({
         setHighTo(String(thresholds.highTo))
       }, [thresholds.offTo, thresholds.lowTo, thresholds.highTo])
 
+      // 决策解释：只展示宿主真实记录，不编造。
+      const decisionBlock = function () {
+        const d = snapshot && snapshot.decision
+        if (!d) return null
+        const rows = [
+          '任务：' + (d.kind ? d.kind.type + '（复杂度 ' + d.kind.complexity + '）' : '未知'),
+          '推荐：' + (d.effort || '—') + '　实际：' + ((snapshot && snapshot.applied) || '—'),
+          '原因：' + (d.reason || '—'),
+        ]
+        const evidence = Array.isArray(d.evidence) ? d.evidence.slice(0, 4) : []
+        return h('div', { className: 'dsh-ae-custom', key: 'd' }, [
+          h('h4', { key: 't' }, '本次决策'),
+          ...rows.map(function (line, i) {
+            return h('p', { key: 'r' + i, className: 'dsh-ae-hint' }, line)
+          }),
+          ...evidence.map(function (line, i) {
+            return h('p', { key: 'e' + i, className: 'dsh-ae-hint' }, '· ' + line)
+          }),
+        ])
+      }
+
       const apply = function (next) {
         const payload = { ...next, scope: scope || 'global' }
         if (sessionId !== undefined) payload.sessionId = sessionId
@@ -157,6 +180,7 @@ window.__ModuleLoader__.load({
             }, isCurrent ? '使用中' : '使用这个方案'),
           ])
         }),
+        decisionBlock(),
         h('div', { className: 'dsh-ae-custom', key: 'c' }, [
           h('h4', { key: 't2' }, '自定义'),
           h('div', { className: 'dsh-ae-fields', key: 'f' }, [
@@ -271,6 +295,8 @@ window.__ModuleLoader__.load({
         session: Boolean(snapshot && snapshot.sessionId),
       }
       const activeScope = scope || 'global'
+      const policy = (snapshot && snapshot.policy) || 'balanced'
+      const policyExplicit = Boolean(snapshot && snapshot.policyValues && snapshot.policyValues[activeScope])
       const explicit = values[activeScope] !== null && values[activeScope] !== undefined
       const scopeValue = explicit ? values[activeScope] : null
 
@@ -284,6 +310,17 @@ window.__ModuleLoader__.load({
             return
           }
         }
+      }
+
+      const cyclePolicy = function () {
+        const next = POLICY_ORDER[(POLICY_ORDER.indexOf(policy) + 1) % POLICY_ORDER.length]
+        const payload = { scope: activeScope, policy: next }
+        if (sessionId !== undefined) payload.sessionId = sessionId
+        call('setPolicy', payload).then(function (value) {
+          if (value && value.ok !== false) setSnapshot(value)
+        }).catch(function () {
+          /* ignore */
+        })
       }
 
       const flip = function () {
@@ -351,6 +388,19 @@ window.__ModuleLoader__.load({
           h('span', { key: 'prefix', className: 'dsh-ae-prefix' }, '写入'),
           h('span', { key: 'name' }, SCOPE_LABEL[activeScope]),
           explicit ? h('span', { key: 'star', className: 'dsh-ae-star' }, '*') : null,
+        ]),
+        h('button', {
+          key: 'policy',
+          type: 'button',
+          className: 'dsh-ae-toggle dsh-ae-scope',
+          'data-pinned': policyExplicit ? '1' : '0',
+          title: '调度策略：' + (POLICY_LABEL[policy] || policy)
+            + '（点按循环 经济 → 均衡 → 质量，写入「' + SCOPE_LABEL[activeScope] + '」层）',
+          'aria-label': '调度策略',
+          onClick: cyclePolicy,
+        }, [
+          h('span', { key: 'prefix', className: 'dsh-ae-prefix' }, '策略'),
+          h('span', { key: 'name' }, POLICY_LABEL[policy] || policy),
         ]),
         h('button', {
           key: 'plan',
