@@ -96,6 +96,12 @@
 
 错误码：`SESSION_NOT_FOUND`、`WORKSPACE_NOT_FOUND`、`INVALID_SCOPE`、`INVALID_MODE`。
 
+## 工作流与能力（V1.6 / V1.7）
+
+- 每轮识别工作流：聊天 / 软件 / CAD / 文档 / 研究 / 数据 / 未知，写入任务记录与 `metrics.byWorkflow`。
+- `autoEffort/metrics` 返回启发式洞察：样本不足、高档占比过高、低档过多、迟滞频繁、显式指定过多，每条附数字证据。
+- 每个模型维护能力表：`select()` 成功记为支持，失败记为拒绝并记原因；已知不支持的档位下次直接跳过，重启后保留。
+- 不做主动探测：未知就是未知，不为探测消耗付费请求。
 ## 调度时机与限制
 
 - 调度发生在 `agent/inbox/inserted`；`turn/start` 只用于观测实际档位。
@@ -114,5 +120,6 @@ node scripts/verify-state.mjs <状态目录> [--write]   # 校验状态迁移
 
 - `docs/ARCHITECTURE.md`：调度点、模块划分、数据结构、接口
 - `CHANGELOG.md`：按 AE 编号的修复记录
+
 
 
