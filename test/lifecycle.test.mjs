@@ -1,4 +1,5 @@
 // V1.9.0：生命周期与竞态。销毁后不得写入，旧异步结果不得覆盖新决策。
+import { fileURLToPath } from 'node:url'
 import { sandbox, newHost, makeAgent, createChecker } from './helpers.mjs'
 
 const box = sandbox()
@@ -37,5 +38,27 @@ const host = await newHost({ downCooldownMs: 0 })
   c.check('相同决策不重复调用 select', d.calls.length, first)
 }
 
+
+// 4. 没有 agent/created 的会话（启动后恢复）也要能调度
+{
+  const e = makeAgent('s4', 'D:\\restored', { effort: 'low' })
+  // 注意：不 emit agent/created
+  host.emit('agent/inbox/inserted', { agent: e.agent, message: { id: 'q1', content: [{ type: 'text', text: '设计完整工程架构' }] } })
+  const fs = await import('node:fs')
+  const log = fs.readFileSync(process.env.DSH_AUTO_EFFORT_LOG, 'utf8')
+  c.check('补登记日志出现', log.includes('register on inbox: s4'), true)
+  c.check('未注册的会话也能下发档位', e.effort, 'high')
+}
+
+// 5. 启动日志版本与 package.json 一致
+{
+  const fs = await import('node:fs')
+  const path = await import('node:path')
+  const log = fs.readFileSync(process.env.DSH_AUTO_EFFORT_LOG, 'utf8')
+  const pkg = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8').replace(/^\uFEFF/, ''))
+  c.check('boot 行版本正确', log.includes('boot v' + pkg.version), true)
+}
 box.cleanup()
 process.exit(c.done() ? 0 : 1)
+
+

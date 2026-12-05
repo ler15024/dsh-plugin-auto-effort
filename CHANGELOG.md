@@ -12,6 +12,14 @@
 - 新增 `test/lifecycle.test.mjs`：销毁时丢弃异步结果、快速两条消息以最后一条为准、相同决策不重复下发。
 - 全部 16 个测试文件通过。
 
+## V2.0.1 — 重启后暴露的两个真实缺陷
+
+- **boot 版本读成 unknown**：`path.dirname(new URL(...).pathname)` 在含空格的目录里会拿到 `%20`，改用 `fileURLToPath`。
+- **恢复的会话无法下发档位**：启动后恢复的会话不一定补发 `agent/created`，导致 `applyEffort` 误判为「已销毁」而放弃。现在在 `inbox` 插入时补登记。
+
+### 测试
+- `lifecycle.test.mjs` 新增：未注册会话也能调度、boot 行版本与 package.json 一致。
+- 十九组测试全部通过。
 ## V2.0.0 — 真机验收达成
 
 ### 修复
@@ -216,6 +224,7 @@
 
 ## V1.1.0
 - 四档阶梯、三档预设、自动/手动、三级模式、Typert Remote、诊断日志。
+
 
 
 

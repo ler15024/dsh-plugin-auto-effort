@@ -8,6 +8,7 @@
  */
 
 import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -613,6 +614,11 @@ export function apply(ctx, config) {
     if (!settings.enabled) return
     if (!agent || !agent.inbox) return
     const sessionId = agent.session ? agent.session.id : null
+    // 启动后恢复的会话可能不补发 agent/created；这里补登记，否则会被误判为已销毁。
+    if (sessionId && !agents.has(sessionId)) {
+      agents.set(sessionId, agent)
+      note('register on inbox: ' + sessionId)
+    }
     const mode = resolveMode(state, sessionId, agent.session && agent.session.header ? agent.session.header.cwd : '')
     if (mode.mode === 'manual') {
       note(`manual (${sessionId || '-'}): skip ${String(message && message.id)}`)
@@ -688,7 +694,9 @@ export function apply(ctx, config) {
   // 版本号从 package.json 同目录读取，避免日志里的自称和实际版本对不上。
   let bootVersion = 'unknown'
   try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), 'package.json'), 'utf8').replace(/^\uFEFF/, ''))
+      // fileURLToPath 能处理 Windows 盘符与百分号转义；之前手撸 pathname，遇到空格目录就失败。
+      const here = path.dirname(fileURLToPath(import.meta.url))
+      const pkg = JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8').replace(/^\uFEFF/, ''))
     bootVersion = pkg.version || 'unknown'
   } catch (error) {
     bootVersion = 'unknown'
