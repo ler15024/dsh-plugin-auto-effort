@@ -12,6 +12,16 @@
 - 新增 `test/lifecycle.test.mjs`：销毁时丢弃异步结果、快速两条消息以最后一条为准、相同决策不重复下发。
 - 全部 16 个测试文件通过。
 
+## V2.0.3 — 真机验收通过（2026-12-05 23:50 重启）
+
+重启后加载 2.0.3，`npm run accept` **13 项全部通过**：
+
+- `boot v2.0.3` 与 `package.json` 一致
+- 11 个远程方法全部注册
+- 状态 v2，含 metrics / byWorkflow / capabilities / tasks
+- 恢复的会话出现 `register on inbox`，不再误判已销毁
+- `turn 83 effective high`：2 字的「继续」按续作继承高档位
+- 无 provide / register 报错
 ## V2.0.3 — 观察器不再静默失明
 
 - `session/event` 的 `turn/start` 在遇到未登记会话时，输出 `turn N observer skipped ...` 诊断行，而不是静默返回。
@@ -242,6 +252,7 @@ pm run accept：一条命令给出 13 项真机验收结论（启动版本、接
 
 ## V1.1.0
 - 四档阶梯、三档预设、自动/手动、三级模式、Typert Remote、诊断日志。
+
 
 
 
