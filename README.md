@@ -1,4 +1,4 @@
-﻿# Auto reasoning effort（自适应推理强度调度）
+# Auto reasoning effort（自适应推理强度调度）
 
 ## 当前状态
 
@@ -7,6 +7,18 @@
 - 真实 token 统计与费用估算 **未实现**：宿主没有可确认的 usage 契约，未做假设性实现。
 
 每回合开始前，按「任务难度 + 上下文 + 你的设置」选择推理强度，在正确的地方花推理、在机械的地方省下来。
+
+## 安装
+
+适用于 DeepSeek Harness 0.2.x。插件没有第三方运行时依赖（peer 仅 `@deepseek-ai/cordis`）。
+
+1. 把本目录放到任意位置（例如 `D:\plugins\dsh-plugin-auto-effort`）。
+2. 在 DSH 中安装并启用本目录：
+   - 用插件管理器：`plugin_manager` → `install_bundle`（目标为本目录），随后确认插件行 `include:auto-effort` 为启用；
+   - 或手动：在该 profile 的 `package.json` 的 `dependencies` 加入 `"@local/dsh-auto-effort": "link:<本目录绝对路径>"`，执行 `pnpm install`，并启用对应插件行。
+3. 刷新页面：输入框右侧出现「当前 ● 自动 高 …」控件即安装成功。
+
+卸载：关闭插件行即可；`localStorage` 里的显示设置（`dsh.auto-effort.*`）可按需清除。
 
 ## 输入框旁控件
 
